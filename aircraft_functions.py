@@ -160,6 +160,71 @@ def thrust_required(altitude_m, velocity_ms, weight_N, wing_area_m2, cd0_est, k_
 
     return thrust_req_N
 
+# --- Task 1.10: Implement V-n Calculation (Stall Speed Function) ---
+# Reference: Anderson, John D. Jr. "Aircraft Performance and Design." Chapter 5, "Flight Envelope."
+# Stall speed V_s for a load factor 'n' is given by: V_s = sqrt( (2 * n * W) / (rho * S * CL_max) )
+def calculate_v_stall(n_load_factor, rho_kgm3, weight_N, wing_area_m2, cl_max_config):
+    """
+    Calculates the stall speed (TAS) for a given load factor 'n'.
+    Handles both scalar (single float) and array inputs robustly.
+    Args:
+        n_load_factor (float or array_like): Load factor (dimensionless).
+        rho_kgm3 (float): Air density (kg/m^3).
+        weight_N (float): Aircraft weight in Newtons.
+        wing_area_m2 (float): Wing reference area in m^2.
+        cl_max_config (float): Max Lift Coefficient (positive or negative).
+    Returns:
+        float or ndarray: Stall speed in m/s. Returns np.nan for invalid inputs.
+    """
+    # 1. Basic Physics Checks
+    if rho_kgm3 <= 0 or weight_N <= 0 or wing_area_m2 <= 0:
+        return np.nan
+
+    # 2. Ensure inputs are 1D arrays (even if single number passed) to allow indexing
+    n = np.atleast_1d(n_load_factor)
+    cl_max = np.atleast_1d(cl_max_config)
+
+    # 3. Initialize Output Array with NaNs
+    # This ensures that any invalid points (like n=0) result in NaN, not a crash.
+    v_stall = np.full_like(n, np.nan, dtype=float)
+
+    # 4. Identify Valid Calculation Points
+    # Valid if n and cl_max have the same sign (both pos or both neg)
+    # AND n is not zero.
+    # We use broadcasting so cl_max can be a single value while n is an array.
+    valid_mask = (n * cl_max > 0)
+
+    # 5. Perform Calculation on Valid Points Only
+    if np.any(valid_mask):
+        # Math: V = sqrt( (2 * n * W) / (rho * S * CL) )
+        # We perform the division inside the sqrt.
+        # Note: We take abs() just to be safe for the negative stall case,
+        # though n*weight / denominator should be positive if signs align.
+        numerator = 2 * n[valid_mask] * weight_N
+        denominator = rho_kgm3 * wing_area_m2 * cl_max
+        
+        # Broadcast denominator if necessary (if cl_max was scalar)
+        if denominator.size == 1: 
+            denominator = np.full_like(numerator, denominator)
+        else:
+            denominator = denominator[valid_mask]
+
+        term_inside_sqrt = numerator / denominator
+        
+        # Ensure we don't sqrt a negative due to tiny float errors
+        term_inside_sqrt = np.maximum(0.0, term_inside_sqrt)
+        
+        v_stall[valid_mask] = np.sqrt(term_inside_sqrt)
+
+    # 6. Return Format
+    # If the original input was a single number (scalar), return a single float.
+    # Otherwise return the array.
+    if np.isscalar(n_load_factor):
+        return v_stall[0]
+    else:
+        return v_stall
+
+
 # --- TEMPORARY DEBUGGING BLOCK (DELETE AFTER USE) ---
 # Used to get precise expected values for unit tests.
 # Run this file directly: python aircraft_functions.py

@@ -25,8 +25,8 @@ Simulated 50 data points for Drag Polar.
 --------------------------------------------------
 
 --- Estimating Drag Polar ---
-Estimated CD0 (clean config): 0.02498
-Estimated K (clean config): 0.05549
+Estimated CD0 (clean config): 0.02588
+Estimated K (clean config): 0.05511
 True CD0 (from params): 0.02500
 True K (from params): 0.05682
 ---------------------------
@@ -41,11 +41,17 @@ Thrust Available: 2326.55 N
 Fuel Burn Rate: 0.009713 kg/s (34.97 kg/hr)
 
 --- Testing Thrust Required Model at 0m, 50m/s ---
-Thrust Required (Level Flight): 880.06 N
-Thrust Required (5 deg climb): 1818.25 N
+Thrust Required (Level Flight): 900.45 N
+Thrust Required (5 deg climb): 1838.66 N
 
---- End of Initial Setup ---
+--- Testing Stall Speed Function ---
+Stall speed at 0m, n=1 (level flight): 27.87 m/s (54.17 knots)
+Stall speed at 0m, n=3.8 (pos limit): 54.32 m/s (105.59 knots)
+Stall speed at 0m, n=-1.5 (neg limit): 45.15 m/s (87.76 knots)
+Stall speed at n=0 (expected NaN): nan
+
+--- End of  Setup ---
 
 
---- End of Initial Setup ---
-
+--- Plotting V-n Diagram ---
+Calculated Maneuvering Speed (Va): 54.32 m/s (105.59 knots)

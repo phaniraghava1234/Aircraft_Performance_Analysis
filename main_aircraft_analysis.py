@@ -7,7 +7,7 @@ import math # For mathematical functions like log, pi, etc.
 # Reference: Standard Python module import practice.
 # This allows using functions like isa_model and constants like RHO_SL_KGM3 defined in aircraft_functions.py
 from aircraft_functions import isa_model, RHO_SL_KGM3, G0, R_AIR, GAMMA
-from aircraft_functions import calculate_dynamic_pressure, calculate_lift, calculate_drag, thrust_required
+from aircraft_functions import calculate_dynamic_pressure, calculate_lift, calculate_drag, thrust_required, calculate_v_stall 
 
 #Define Comprehensive Aircraft Parameters ---
 # Reference:
@@ -368,8 +368,116 @@ if __name__ == "__main__":
     except Exception as e:
         print(f"Error during thrust required test: {e}.")
 
-    print("\n--- End of Initial Setup ---\n")
-    # Further analysis steps will go here in subsequent tasks.
+# ... (after Thrust Required test) ...
 
-    print("\n--- End of Initial Setup ---\n")
-    # Further analysis steps will go here in subsequent tasks.
+    # --- Testing Stall Speed Function (calculate_v_stall) ---
+    print("\n--- Testing Stall Speed Function ---")
+    vn_altitude_m = 0 # Sea Level for V-n diagram
+    isa_data_vn = isa_model(vn_altitude_m)
+    rho_vn = isa_data_vn['rho_kgm3']
+    
+    test_n_positive = 1.0 # Level flight
+    test_n_max = aircraft_params['n_max_limit']
+    test_n_min = aircraft_params['n_min_limit']
+
+    try:
+        vs_level_ms = calculate_v_stall(test_n_positive, rho_vn, aircraft_params['weight_ref_N'],
+                                        aircraft_params['wing_area_m2'], aircraft_params['cl_max_clean'])
+        print(f"Stall speed at {vn_altitude_m}m, n=1 (level flight): {vs_level_ms:.2f} m/s ({vs_level_ms * 1.94384:.2f} knots)")
+
+        vs_nmax_ms = calculate_v_stall(test_n_max, rho_vn, aircraft_params['weight_ref_N'],
+                                       aircraft_params['wing_area_m2'], aircraft_params['cl_max_clean'])
+        print(f"Stall speed at {vn_altitude_m}m, n={test_n_max:.1f} (pos limit): {vs_nmax_ms:.2f} m/s ({vs_nmax_ms * 1.94384:.2f} knots)")
+
+        vs_nmin_ms = calculate_v_stall(test_n_min, rho_vn, aircraft_params['weight_ref_N'],
+                                       aircraft_params['wing_area_m2'], aircraft_params['cl_min_clean'])
+        print(f"Stall speed at {vn_altitude_m}m, n={test_n_min:.1f} (neg limit): {vs_nmin_ms:.2f} m/s ({vs_nmin_ms * 1.94384:.2f} knots)")
+
+        # Test invalid case (n=0 for positive CL_max)
+        vs_zero_n = calculate_v_stall(0, rho_vn, aircraft_params['weight_ref_N'],
+                                      aircraft_params['wing_area_m2'], aircraft_params['cl_max_clean'])
+        print(f"Stall speed at n=0 (expected NaN): {vs_zero_n}")
+
+    except Exception as e:
+        print(f"Error during stall speed test: {e}.")
+
+    print("\n--- End of  Setup ---\n")
+
+    # ==========================================
+    #  Plot V-n Diagram
+    # ==========================================
+    print("\n--- Plotting V-n Diagram ---")
+    
+    # 1. Setup V-n Parameters
+    vn_altitude = 0  # Sea Level
+    rho_vn = isa_model(vn_altitude)['rho_kgm3']
+    w_ref = aircraft_params['weight_ref_N']
+    s_ref = aircraft_params['wing_area_m2']
+    cl_max = aircraft_params['cl_max_clean']
+    cl_min = aircraft_params['cl_min_clean'] # Negative stall limit
+    n_max = aircraft_params['n_max_limit']
+    n_min = aircraft_params['n_min_limit']
+    v_max_plot = aircraft_params['v_max_limit_ms'] * 1.1 # Plot slightly past V_limit
+    
+    # 2. Generate Data for Stall Lines (The Curved Boundaries)
+    # Create an array of Load Factors 'n' from 0 up to n_max
+    n_positive_range = np.linspace(0.1, n_max, 50) 
+    # Calculate corresponding Stall Speeds for these load factors
+    v_stall_positive = calculate_v_stall(n_positive_range, rho_vn, w_ref, s_ref, cl_max)
+    
+    # Do the same for negative load factors
+    n_negative_range = np.linspace(n_min, -0.1, 50)
+    v_stall_negative = calculate_v_stall(n_negative_range, rho_vn, w_ref, s_ref, cl_min)
+
+    # 3. Calculate Maneuvering Speed (Va)
+    # Va is the stall speed at the maximum load factor (n_max)
+    va_ms = calculate_v_stall(n_max, rho_vn, w_ref, s_ref, cl_max)
+    print(f"Calculated Maneuvering Speed (Va): {va_ms:.2f} m/s ({va_ms * 1.94384:.2f} knots)")
+
+    # 4. Plotting
+    plt.figure(figsize=(10, 7))
+    
+    # A. Plot Aerodynamic Stall Limits (The Curves)
+    plt.plot(v_stall_positive, n_positive_range, 'b-', linewidth=2, label='Positive Stall Limit (+CL_max)')
+    plt.plot(v_stall_negative, n_negative_range, 'r-', linewidth=2, label='Negative Stall Limit (CL_min)')
+    
+    # B. Plot Structural Limits (The Horizontal Lines)
+    # Line from Va to V_max at n_max
+    plt.hlines(n_max, va_ms, aircraft_params['v_max_limit_ms'], colors='k', linestyles='-', linewidth=2, label='Structural Limit (+n_max)')
+    # Line for negative limit
+    # Calculate negative maneuver speed (stall at n_min) for the start of the line
+    v_stall_n_min = calculate_v_stall(n_min, rho_vn, w_ref, s_ref, cl_min)
+    plt.hlines(n_min, v_stall_n_min, aircraft_params['v_max_limit_ms'], colors='k', linestyles='-', linewidth=2)
+    
+    # C. Plot Speed Limit (The Vertical Line)
+    plt.vlines(aircraft_params['v_max_limit_ms'], n_min, n_max, colors='r', linestyles='--', linewidth=3, label='V_max Limit (Vd/Vmo)')
+    
+    # D. Connect the "Corner" points to close the envelope visually
+    # Connect positive stall curve end to structural limit start
+    plt.plot([v_stall_positive[-1], va_ms], [n_positive_range[-1], n_max], 'b-', linewidth=2)
+    # Connect negative stall curve end to structural limit start
+    plt.plot([v_stall_negative[0], v_stall_n_min], [n_negative_range[0], n_min], 'r-', linewidth=2)
+
+    # 5. Formatting
+    plt.title(f'V-n Flight Envelope (Sea Level, Weight={w_ref/9.81:.0f}kg)')
+    plt.xlabel('True Airspeed (m/s)')
+    plt.ylabel('Load Factor (n)')
+    plt.grid(True, which='both')
+    plt.axhline(0, color='black', linewidth=0.5)
+    plt.axvline(0, color='black', linewidth=0.5)
+    
+    # Annotations for Key Points
+    plt.text(va_ms, n_max + 0.1, f'$V_a$ (Corner Speed)\n{va_ms:.1f} m/s', ha='center')
+    plt.text(aircraft_params['v_max_limit_ms'], 0, f'$V_{{max}}$\n{aircraft_params["v_max_limit_ms"]:.1f} m/s', ha='right', va='bottom')
+    
+    # Shade the Flight Envelope
+    # We can use fill_between logic or just keep it simple with lines for now. 
+    # A simple way to highlight the valid region is filling between 0 and n_max bounded by Va
+    
+    plt.legend(loc='best')
+    plt.xlim(0, v_max_plot)
+    plt.ylim(n_min - 1, n_max + 1)
+    
+    # Save the figure (optional) or show
+    plt.savefig('Vn_Diagram.png')
+    plt.show(block=False)
