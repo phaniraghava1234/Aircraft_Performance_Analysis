@@ -1,0 +1,51 @@
+
+--- DEBUGGING ISA MODEL OUTPUTS FOR UNIT TESTS ---
+
+--- Altitude: 5000m ---
+Expected T_k = 255.649999999999977
+Expected P_pa = 54019.888188145785534
+Expected rho_kgm3 = 0.736115536508074
+Expected a_ms = 320.529394442537807
+
+--- Altitude: 11000m ---
+Expected T_k = 216.649999999999977
+Expected P_pa = 22632.040095007792843
+Expected rho_kgm3 = 0.363917642717319
+Expected a_ms = 295.069493509071492
+
+--- Altitude: 15000m ---
+Expected T_k = 216.649999999999977
+Expected P_pa = 12044.552807152813330
+Expected rho_kgm3 = 0.193673451956347
+Expected a_ms = 295.069493509071492
+--------------------------------------------------
+
+--- Simulating Flight Test Data for Drag Polar ---
+Simulated 50 data points for Drag Polar.
+--------------------------------------------------
+
+--- Estimating Drag Polar ---
+Estimated CD0 (clean config): 0.02498
+Estimated K (clean config): 0.05549
+True CD0 (from params): 0.02500
+True K (from params): 0.05682
+---------------------------
+
+Aircraft Performance Analysis Main Script Initialized
+
+Sea Level Density from main script: 1.2250 kg/m^3
+Aircraft Reference Weight: 10787.31 N
+
+--- Testing Engine & Fuel Burn Models at 0m, 50m/s ---
+Thrust Available: 2326.55 N
+Fuel Burn Rate: 0.009713 kg/s (34.97 kg/hr)
+
+--- Testing Thrust Required Model at 0m, 50m/s ---
+Thrust Required (Level Flight): 880.06 N
+Thrust Required (5 deg climb): 1818.25 N
+
+--- End of Initial Setup ---
+
+
+--- End of Initial Setup ---
+

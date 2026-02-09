@@ -7,6 +7,7 @@ import math # For mathematical functions like log, pi, etc.
 # Reference: Standard Python module import practice.
 # This allows using functions like isa_model and constants like RHO_SL_KGM3 defined in aircraft_functions.py
 from aircraft_functions import isa_model, RHO_SL_KGM3, G0, R_AIR, GAMMA
+from aircraft_functions import calculate_dynamic_pressure, calculate_lift, calculate_drag, thrust_required
 
 #Define Comprehensive Aircraft Parameters ---
 # Reference:
@@ -118,6 +119,137 @@ aircraft_params = {
     # 'isa_tropopause_temp_K': 216.65,
 }
 
+# --- Task 1.6: Simulate Flight Test Data for Clean Config Drag Polar ---
+# Reference:
+# - Concept of drag polar estimation from flight test data: Anderson, Chapter 4, "Performance of Piston-Powered Airplanes."
+# - Simulation involves generating data based on a known (true) drag polar and adding noise.
+# This section defines the 'true' drag polar that we are trying to recover from simulated 'measurements'.
+
+print("--- Simulating Flight Test Data for Drag Polar ---")
+
+# Define the 'true' aerodynamic coefficients for the clean configuration
+# These are the values the simulated aircraft *actually* has, which we'll try to 'discover'
+true_cd0_clean = aircraft_params['cd0_clean']
+true_k_clean = aircraft_params['k_clean']
+true_cl_max_clean = aircraft_params['cl_max_clean']
+# Assuming the reference weight for simulation
+simulation_weight_N = aircraft_params['weight_ref_N']
+wing_area = aircraft_params['wing_area_m2']
+
+# Simulation conditions: Sea Level, over a range of realistic speeds for level flight
+sim_altitude_m = 0
+isa_data_sim = isa_model(sim_altitude_m)
+rho_sim = isa_data_sim['rho_kgm3']
+
+# Generate a range of True Airspeeds (TAS) for simulation
+# From slightly above stall speed to a reasonable cruise speed for level flight
+# First, calculate stall speed at sim_altitude_m, for the given weight
+q_at_stall = (simulation_weight_N / wing_area) / true_cl_max_clean
+vs_sim_ms = np.sqrt(2 * q_at_stall / rho_sim)
+
+# Define simulation velocities: from 1.1 * Vs to Vc_ms, with some margin
+# np.linspace creates evenly spaced numbers over a specified interval.
+sim_velocities_ms = np.linspace(vs_sim_ms * 1.1, aircraft_params['v_c_ms'] * 1.1, 50) # 50 data points
+
+# Initialize lists to store simulated Lift Coefficient (CL) and Drag Coefficient (CD)
+sim_cl_data = []
+sim_cd_data = []
+
+# Simulate data points
+for vel_ms in sim_velocities_ms:
+    q_sim = calculate_dynamic_pressure(rho_sim, vel_ms)
+
+    # In level flight, Lift = Weight
+    cl_current = simulation_weight_N / (q_sim * wing_area)
+
+    # Only include data points that are below CL_max (i.e., not stalled)
+    if cl_current <= true_cl_max_clean:
+        # Calculate 'true' drag coefficient for this CL
+        cd_true = true_cd0_clean + true_k_clean * cl_current**2
+
+        # Add some random noise to simulate 'measurement error' in flight test
+        # np.random.normal(mean, standard_deviation, size)
+        cd_measured = cd_true + np.random.normal(0, scale=0.003) # Scale of 0.003 is typical noise level
+
+        sim_cl_data.append(cl_current)
+        sim_cd_data.append(cd_measured)
+
+# Convert lists to NumPy arrays for easier manipulation
+sim_cl_data = np.array(sim_cl_data)
+sim_cd_data = np.array(sim_cd_data)
+
+print(f"Simulated {len(sim_cl_data)} data points for Drag Polar.")
+# print(f"Sample CLs: {sim_cl_data[:5]}") # Uncomment for debugging
+# print(f"Sample CDs: {sim_cd_data[:5]}") # Uncomment for debugging
+print("--------------------------------------------------\n")
+
+
+# --- Task 1.7: Estimate & Plot Drag Polar ---
+# Reference:
+# - Curve fitting with scipy.optimize.curve_fit: https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.curve_fit.html
+# - Mathematical form of parabolic drag polar: CD = CD0 + K * CL^2 (Anderson, Chapter 1).
+
+print("--- Estimating Drag Polar ---")
+
+# Define the model function for curve fitting: CD = CD0 + K * CL^2
+def drag_polar_model(cl_data, cd0, K):
+    """
+    Parabolic drag polar model function for curve fitting.
+    CD = CD0 + K * CL^2
+    """
+    return cd0 + K * cl_data**2
+
+# Perform the curve fitting
+# We're fitting sim_cd_data (y-values) against sim_cl_data (x-values) using drag_polar_model.
+# popt contains the optimal parameters (cd0, K). pcov is the covariance matrix.
+try:
+    popt, pcov = curve_fit(drag_polar_model, sim_cl_data, sim_cd_data,
+                           p0=[aircraft_params['cd0_clean'], aircraft_params['k_clean']]) # Initial guess
+    cd0_est, k_est = popt
+    print(f"Estimated CD0 (clean config): {cd0_est:.5f}")
+    print(f"Estimated K (clean config): {k_est:.5f}")
+    print(f"True CD0 (from params): {true_cd0_clean:.5f}")
+    print(f"True K (from params): {true_k_clean:.5f}")
+except RuntimeError as e:
+    print(f"Error during curve fitting: {e}. Check simulated data or initial guess.")
+    cd0_est, k_est = np.nan, np.nan # Set to NaN if fitting fails
+
+print("---------------------------\n")
+
+# --- Plotting the Estimated Drag Polar ---
+# Reference: Matplotlib documentation for scatter plots and line plots.
+# https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.scatter.html
+# https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.plot.html
+
+plt.figure(figsize=(10, 6))
+
+# Plot the simulated data points
+plt.scatter(sim_cl_data, sim_cd_data, label='Simulated Data (with noise)', s=10, color='blue', alpha=0.6)
+
+# Plot the fitted drag polar curve
+# Generate a smooth range of CL values for the fitted curve
+cl_plot_range = np.linspace(np.min(sim_cl_data), np.max(sim_cl_data) * 1.1, 100)
+cd_fitted_curve = drag_polar_model(cl_plot_range, cd0_est, k_est)
+plt.plot(cl_plot_range, cd_fitted_curve, label=f'Fitted Drag Polar: $C_D = {cd0_est:.5f} + {k_est:.5f} C_L^2$', color='red', linestyle='--')
+
+# Plot the 'true' drag polar (without noise) for comparison
+cd_true_curve = drag_polar_model(cl_plot_range, true_cd0_clean, true_k_clean)
+plt.plot(cl_plot_range, cd_true_curve, label=f'True Drag Polar: $C_D = {true_cd0_clean:.5f} + {true_k_clean:.5f} C_L^2$', color='green', linestyle=':')
+
+
+plt.xlabel('$C_L$ (Lift Coefficient)')
+plt.ylabel('$C_D$ (Drag Coefficient)')
+plt.title('Estimated Drag Polar from Simulated Flight Test Data (Clean Configuration)')
+plt.grid(True)
+plt.legend()
+plt.xlim(left=0) # Ensure CL starts from 0 or slightly negative
+plt.ylim(bottom=0) # Ensure CD starts from 0 or slightly negative
+plt.show(block=False) # Use block=False to allow script to continue while plot is open
+                       # (plt.show() with block=True will halt execution)
+                       # Or use plt.savefig('drag_polar.png') instead if running in automated environment
+plt.savefig('drag_polar.png')
+
+
 # ---  Implement Simplified Engine Model Function (thrust_available) ---
 # Reference: Anderson, John D. Jr. "Aircraft Performance and Design." Chapter 3, "Propulsion."
 # Simplified models: Power/Thrust lapse with altitude using density ratio to an exponent.
@@ -215,6 +347,29 @@ if __name__ == "__main__":
         print(f"Fuel Burn Rate: {fuel_burn_output:.6f} kg/s ({fuel_burn_output * 3600:.2f} kg/hr)")
     except ValueError as e:
         print(f"Error during engine/fuel burn test: {e}. Please check aircraft_params and engine_type.")
+
+
+
+    # --- Testing Thrust Required Model at 0m, 50m/s ---
+    print(f"\n--- Testing Thrust Required Model at {test_altitude}m, {test_velocity}m/s ---")
+    try:
+        # For level flight (climb_angle_rad = 0)
+        tr_level = thrust_required(test_altitude, test_velocity, aircraft_params['weight_ref_N'],
+                                   aircraft_params['wing_area_m2'], cd0_est, k_est, climb_angle_rad=0)
+        print(f"Thrust Required (Level Flight): {tr_level:.2f} N")
+
+        # For a small climb angle (e.g., 5 degrees)
+        climb_angle_deg = 5
+        climb_angle_rad = np.deg2rad(climb_angle_deg)
+        tr_climb = thrust_required(test_altitude, test_velocity, aircraft_params['weight_ref_N'],
+                                   aircraft_params['wing_area_m2'], cd0_est, k_est, climb_angle_rad)
+        print(f"Thrust Required ({climb_angle_deg} deg climb): {tr_climb:.2f} N")
+
+    except Exception as e:
+        print(f"Error during thrust required test: {e}.")
+
+    print("\n--- End of Initial Setup ---\n")
+    # Further analysis steps will go here in subsequent tasks.
 
     print("\n--- End of Initial Setup ---\n")
     # Further analysis steps will go here in subsequent tasks.

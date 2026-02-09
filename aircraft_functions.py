@@ -72,15 +72,93 @@ def isa_model(altitude_m):
         'a_ms': a_ms
     }
 
-# Placeholder for future functions (Task 1.3 - 1.9, etc.)
-# aircraft_params = {} # This will be defined in the main script now
-# def thrust_available(...): pass
-# def fuel_burn_rate(...): pass
-# def calculate_lift(...): pass
-# def calculate_drag(...): pass
-# def thrust_required(...): pass
-# def calculate_v_stall(...): pass
 
+# --- Helper Function: Calculate Dynamic Pressure ---
+# Reference: Anderson, John D. Jr. "Aircraft Performance and Design." Chapter 1, "Basic Aerodynamic Principles."
+# (This function was temporarily in main_aircraft_analysis.py, moving it here for reusability)
+def calculate_dynamic_pressure(rho, velocity_ms):
+    """
+    Calculates dynamic pressure (q).
+    Args:
+        rho (float): Air density (kg/m^3).
+        velocity_ms (float): True airspeed (m/s).
+    Returns:
+        float: Dynamic pressure (Pa).
+    """
+    return 0.5 * rho * velocity_ms**2
+
+# --- Task 1.8: Implement Lift and Drag Calculation Functions ---
+# Reference: Anderson, John D. Jr. "Aircraft Performance and Design." Chapter 1, "Basic Aerodynamic Principles."
+# Lift = q * S * CL
+# Drag = q * S * CD
+def calculate_lift(q_pa, wing_area_m2, cl_dimensionless):
+    """
+    Calculates the Lift force.
+    Args:
+        q_pa (float): Dynamic pressure in Pascals.
+        wing_area_m2 (float): Wing reference area in m^2.
+        cl_dimensionless (float): Lift coefficient.
+    Returns:
+        float: Lift force in Newtons.
+    """
+    return q_pa * wing_area_m2 * cl_dimensionless
+
+def calculate_drag(q_pa, wing_area_m2, cd_dimensionless):
+    """
+    Calculates the Drag force.
+    Args:
+        q_pa (float): Dynamic pressure in Pascals.
+        wing_area_m2 (float): Wing reference area in m^2.
+        cd_dimensionless (float): Drag coefficient.
+    Returns:
+        float: Drag force in Newtons.
+    """
+    return q_pa * wing_area_m2 * cd_dimensionless
+
+# (Keep all existing imports and functions at the top of aircraft_functions.py)
+# import numpy as np
+# ...
+# def calculate_drag(...): ...
+
+# --- Task 1.9: Implement Thrust Required Function ---
+# Reference: Anderson, John D. Jr. "Aircraft Performance and Design." Chapter 4, "Performance of Piston-Powered Airplanes."
+# Equation for thrust required in a climb: T_R = D + W * sin(gamma)
+# For level flight (gamma = 0), T_R = D.
+def thrust_required(altitude_m, velocity_ms, weight_N, wing_area_m2, cd0_est, k_est, climb_angle_rad=0):
+    """
+    Calculates the thrust required for flight at a given altitude, velocity, and climb angle.
+    Args:
+        altitude_m (float): Altitude in meters.
+        velocity_ms (float): True airspeed in m/s.
+        weight_N (float): Aircraft weight in Newtons.
+        wing_area_m2 (float): Wing reference area in m^2.
+        cd0_est (float): Estimated zero-lift drag coefficient.
+        k_est (float): Estimated induced drag factor.
+        climb_angle_rad (float, optional): Climb angle in radians. Defaults to 0 (level flight).
+    Returns:
+        float: Thrust required in Newtons.
+    """
+    isa_data = isa_model(altitude_m)
+    rho = isa_data['rho_kgm3']
+
+    q = calculate_dynamic_pressure(rho, velocity_ms)
+
+    # Calculate Lift Coefficient required for this flight condition (Lift = Weight * cos(gamma))
+    # This CL is then used to calculate the induced drag component correctly.
+    # For performance calculations, we assume the aircraft generates the Lift needed.
+    # Note: If CL required exceeds CL_max, this indicates stall. We assume unstalled flight for this function.
+    cl_required = (weight_N * np.cos(climb_angle_rad)) / (q * wing_area_m2)
+
+    # Calculate total drag coefficient (CD = CD0 + K*CL^2) using the estimated drag polar
+    cd_total = cd0_est + k_est * cl_required**2
+
+    # Calculate total drag force
+    drag_force = calculate_drag(q, wing_area_m2, cd_total)
+
+    # Calculate Thrust Required: TR = Drag + Weight * sin(gamma)
+    thrust_req_N = drag_force + weight_N * np.sin(climb_angle_rad)
+
+    return thrust_req_N
 
 # --- TEMPORARY DEBUGGING BLOCK (DELETE AFTER USE) ---
 # Used to get precise expected values for unit tests.
@@ -97,3 +175,5 @@ for alt_m in debug_altitudes:
     print(f"Expected rho_kgm3 = {result['rho_kgm3']:.15f}")
     print(f"Expected a_ms = {result['a_ms']:.15f}")
 print("--------------------------------------------------\n")
+
+
